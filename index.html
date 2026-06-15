@@ -288,13 +288,30 @@ document.getElementById('btn-start').addEventListener('click', async ()=>{
   btn.textContent='Checking...'; btn.disabled=true;
 
   try {
+    // 중복 체크 - JSONP
     let isDup = false;
     try {
-      const res = await fetch(SHEET_URL + '?action=check&email=' + encodeURIComponent(email), { mode: 'no-cors' });
+      isDup = await new Promise((resolve) => {
+        const cb = 'cb_' + Date.now();
+        const script = document.createElement('script');
+        window[cb] = (data) => { resolve(data.duplicate || false); delete window[cb]; script.remove(); };
+        script.src = SHEET_URL + '?action=check&email=' + encodeURIComponent(email) + '&callback=' + cb;
+        script.onerror = () => { resolve(false); delete window[cb]; };
+        document.body.appendChild(script);
+        setTimeout(() => resolve(false), 5000);
+      });
     } catch(e) {}
+
+    if (isDup) {
+      document.getElementById('err-dup').style.display='block';
+      document.getElementById('input-email').classList.add('error');
+      btn.textContent='Scratch Your Lottery 🎰'; btn.disabled=false;
+      return;
+    }
 
     isWinner = Math.random() < WIN_RATE;
 
+    // 저장 - Image 픽셀 요청
     try {
       const img = new Image();
       img.src = SHEET_URL + '?action=save&name=' + encodeURIComponent(name) + '&email=' + encodeURIComponent(email) + '&isWin=' + isWinner;
